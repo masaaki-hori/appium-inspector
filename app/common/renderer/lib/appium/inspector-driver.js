@@ -1,8 +1,8 @@
 import {DRIVERS} from '../../constants/common.js';
+import {ALL_STRATEGIES} from '../../constants/locator-strategies.js';
 import {SCREENSHOT_INTERACTION_MODE} from '../../constants/screenshot.js';
 import {
   APP_MODE,
-  LOCATOR_STRATEGIES,
   NATIVE_APP,
   REFRESH_DELAY_MILLIS,
   SESSION_EXPIRED,
@@ -68,6 +68,7 @@ export default class InspectorDriver {
       args = [], // Optional. Arguments passed to method
       skipRefresh = false, // Optional. Do we want the updated source and screenshot?
       skipScreenshot = false, // Optional. Do we want to skip getting screenshot alone?
+      preferSourceFirst = false, // Optional. Do we request the source before the other refresh requests?
       appMode = APP_MODE.NATIVE, // Optional. Whether we're in a native or hybrid mode
     } = params;
 
@@ -98,6 +99,7 @@ export default class InspectorDriver {
           args,
           skipRefresh,
           skipScreenshot,
+          preferSourceFirst,
           appMode,
         });
       } else {
@@ -107,6 +109,7 @@ export default class InspectorDriver {
           args,
           skipRefresh,
           skipScreenshot,
+          preferSourceFirst,
           appMode,
         });
       }
@@ -123,7 +126,7 @@ export default class InspectorDriver {
     return res;
   }
 
-  async executeMethod({elementId, methodName, args, skipRefresh, skipScreenshot, appMode}) {
+  async executeMethod({elementId, methodName, args, skipRefresh, skipScreenshot, preferSourceFirst, appMode}) {
     let cachedEl;
     let res = {};
     if (!Array.isArray(args) && args !== undefined) {
@@ -164,7 +167,7 @@ export default class InspectorDriver {
       }
     }
 
-    const refreshUpdate = skipRefresh ? {} : await this.handleRefresh(skipScreenshot, appMode);
+    const refreshUpdate = skipRefresh ? {} : await this.handleRefresh(skipScreenshot, appMode, preferSourceFirst);
 
     return {
       ...cachedEl,
@@ -182,13 +185,14 @@ export default class InspectorDriver {
     return (capabilities?.automationName ?? '').toString().toLowerCase() === 'flutter';
   }
 
-  async handleRefresh(skipScreenshot, appMode) {
+  async handleRefresh(skipScreenshot, appMode, preferSourceFirst) {
     // Give the source/screenshot time to change
     await new Promise((resolve) => setTimeout(resolve, REFRESH_DELAY_MILLIS));
 
+    const earlySourcePromise = preferSourceFirst ? this.getSourceUpdate() : undefined;
     const screenshotPromise = skipScreenshot ? Promise.resolve({}) : this.getScreenshotUpdate();
     const windowSizePromise = this.getWindowUpdate();
-    const sourcePromise = this.getSourceUpdate();
+    const sourcePromise = earlySourcePromise ?? this.getSourceUpdate();
     // Use allSettled (not all): each of these already converts most failures into an 'xError'
     // field internally, but still rethrows for UNKNOWN_ERROR (e.g. a broken/flaky screenshot
     // capture). With Promise.all, that single rejection would discard the other two results even
@@ -519,7 +523,7 @@ export default class InspectorDriver {
         const isLandscape = windowSize.height < windowSize.width;
         // Top bar exists for both portrait and landscape modes
         const topBar = await this.fetchElement({
-          strategy: LOCATOR_STRATEGIES.CLASS_CHAIN,
+          strategy: ALL_STRATEGIES.IOS_CLASS_CHAIN,
           selector: isLandscape ? IOS_SAFARI_LANDSCAPE_TABBAR_SELECTOR : IOS_SAFARI_PORTRAIT_TOPBAR_SELECTOR,
         });
         if (topBar.el) {
