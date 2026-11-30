@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {
   findAllElementsAtPoint,
   findElementAtPoint,
+  DISPLAY_NAME_MAX_ATTR_LENGTH,
   getElementDisplayName,
 } from '../../app/common/renderer/utils/element-hit-testing.js';
 
@@ -233,6 +234,13 @@ describe('utils/element-hit-testing.js', function () {
 
     it('should return an empty string when given no element', function () {
       expect(getElementDisplayName(null)).toBe('');
+    });
+
+    it('should cut a long identifying attribute unless the full name is asked for', function () {
+      const longText = `MediaQueryData(size: Size(411.4, 923.4), ${'x'.repeat(300)})`;
+      const element = {tagName: 'MediaQuery', attributes: {text: longText}};
+      expect(getElementDisplayName(element)).toBe(`MediaQuery (${longText.slice(0, DISPLAY_NAME_MAX_ATTR_LENGTH)}…)`);
+      expect(getElementDisplayName(element, {full: true})).toBe(`MediaQuery (${longText})`);
     });
   });
 });

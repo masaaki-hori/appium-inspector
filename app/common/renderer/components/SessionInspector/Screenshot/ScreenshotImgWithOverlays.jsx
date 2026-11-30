@@ -451,6 +451,7 @@ const ScreenshotImgWithOverlays = (props) => {
                           : styles.contextMenuItem
                       }
                       onMouseEnter={(e) => handleCandidateMouseEnter(index, e)}
+                      title={getElementDisplayName(element, {full: true})}
                     >
                       {getElementDisplayName(element)}
                     </li>

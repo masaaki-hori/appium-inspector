@@ -34,25 +34,35 @@ export function findElementAtPoint(sourceJSON, x, y) {
   return findAllElementsAtPoint(sourceJSON, x, y)[0] ?? null;
 }
 
+// Longest identifying attribute shown in a display name before it is cut with an ellipsis. Some
+// attributes are whole object dumps (e.g. a Flutter 'MediaQuery' node's description runs to
+// several hundred characters), which would otherwise stretch the right-click candidate menu
+// across the screen.
+export const DISPLAY_NAME_MAX_ATTR_LENGTH = 40;
+
 /**
  * Builds a short human-readable label for an element, to show which element was
  * tapped/hovered instead of just its raw coordinates.
  *
  * @param {object} element parsed page source element node
+ * @param {{full?: boolean}} [options] full: keep the identifying attribute uncut (for a tooltip)
  * @returns {string} display label
  */
-export function getElementDisplayName(element) {
+export function getElementDisplayName(element, {full = false} = {}) {
   if (!element) {
     return '';
   }
   const {attributes = {}, tagName} = element;
-  const identifyingAttr =
+  let identifyingAttr =
     attributes.text ||
     attributes.name ||
     attributes.label ||
     attributes['content-desc'] ||
     attributes['resource-id'] ||
     attributes.id;
+  if (identifyingAttr && !full && identifyingAttr.length > DISPLAY_NAME_MAX_ATTR_LENGTH) {
+    identifyingAttr = `${identifyingAttr.slice(0, DISPLAY_NAME_MAX_ATTR_LENGTH)}…`;
+  }
   return identifyingAttr ? `${tagName} (${identifyingAttr})` : tagName;
 }
 
