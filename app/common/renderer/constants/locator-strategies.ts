@@ -1,5 +1,7 @@
 import type {ValueOf} from '../types/utility.js';
-import {DRIVERS, type Driver} from './common.js';
+import {isObjectValue} from '../utils/common.js';
+import {DRIVERS} from './common.js';
+import type {Driver} from './common.js';
 
 export const W3C_STRATEGIES = {
   // Drivers may not support all of these in native context
@@ -32,11 +34,23 @@ export const CUSTOM_STRATEGIES = {
   WIN_UIAUTOMATION: '-windows uiautomation',
 } as const;
 
+export const ALL_STRATEGIES = {...W3C_STRATEGIES, ...CUSTOM_STRATEGIES};
+
 export type W3CStrategy = ValueOf<typeof W3C_STRATEGIES>;
 export type CustomStrategy = ValueOf<typeof CUSTOM_STRATEGIES>;
 export type LocatorStrategy = W3CStrategy | CustomStrategy;
 
-export const ALL_STRATEGIES = {...W3C_STRATEGIES, ...CUSTOM_STRATEGIES};
+export type LocatorStrategyProperties = {
+  /**
+   * One or more element attributes whose values directly map to this locator strategy
+   */
+  mappedAttrs?: Array<string>;
+  /**
+   * Link to the driver documentation for this locator strategy
+   */
+  docs?: string;
+};
+export type LocatorStrategyMap = Partial<Record<LocatorStrategy, LocatorStrategyProperties>>;
 
 // Render names of raw locator strategies ('-ios class chain' -> 'Class Chain')
 export const RENDERED_STRATEGIES = Object.fromEntries(
@@ -51,95 +65,101 @@ export const RENDERED_STRATEGIES = Object.fromEntries(
   }),
 ) as Record<LocatorStrategy, string>;
 
-export const STRATEGY_DOCS: Partial<Record<LocatorStrategy, string>> = {
-  [CUSTOM_STRATEGIES.ANDROID_UIAUTOMATOR]:
-    'https://appium.github.io/appium-uiautomator2-driver/latest/guides/uiautomator-locator-strategy/',
-  [CUSTOM_STRATEGIES.ANDROID_CLASS_CHAIN]:
-    'https://appium.github.io/appium-uiautomator2-driver/latest/guides/android-class-chain/',
-  [CUSTOM_STRATEGIES.ANDROID_PREDICATE]:
-    'https://appium.github.io/appium-uiautomator2-driver/latest/guides/android-class-chain/#predicate-string-strategy',
-  [CUSTOM_STRATEGIES.ANDROID_DATAMATCHER]:
-    'https://appium.github.io/appium-espresso-driver/latest/guides/datamatcher-selector/',
-  [CUSTOM_STRATEGIES.IOS_CLASS_CHAIN]:
-    'https://appium.github.io/appium-xcuitest-driver/latest/reference/ios-class-chain/',
-  [CUSTOM_STRATEGIES.IOS_PREDICATE]: 'https://appium.github.io/appium-xcuitest-driver/latest/reference/ios-predicate/',
-  [CUSTOM_STRATEGIES.WIN_UIAUTOMATION]:
-    'https://appium.github.io/appium-wincore-driver/latest/reference/windows-uiautomation/',
-};
-
 // Driver-specific mapping
 
-// Strategies shown for drivers not specified below
-export const DEFAULT_STRATEGIES: LocatorStrategy[] = [
-  CUSTOM_STRATEGIES.ID,
-  CUSTOM_STRATEGIES.ACCESSIBILITY_ID,
-  CUSTOM_STRATEGIES.NAME,
-  CUSTOM_STRATEGIES.CLASS_NAME,
-  W3C_STRATEGIES.XPATH,
-];
+// Strategies used in native view for drivers not specified below
+export const DEFAULT_STRATEGIES: LocatorStrategyMap = {
+  [ALL_STRATEGIES.ID]: {mappedAttrs: ['id', 'rntestid', 'resource-id']},
+  [ALL_STRATEGIES.ACCESSIBILITY_ID]: {mappedAttrs: ['name', 'content-desc', 'AutomationId']},
+  [ALL_STRATEGIES.NAME]: {mappedAttrs: ['Name']},
+  [ALL_STRATEGIES.CLASS_NAME]: {mappedAttrs: ['class', 'type', 'ClassName']},
+  [ALL_STRATEGIES.XPATH]: {},
+};
 
 // https://appium.github.io/appium-uiautomator2-driver/latest/reference/locator-strategies/
-const UIAUTOMATOR2_STRATEGIES: LocatorStrategy[] = [
-  CUSTOM_STRATEGIES.ID,
-  CUSTOM_STRATEGIES.ACCESSIBILITY_ID,
-  CUSTOM_STRATEGIES.CLASS_NAME,
-  CUSTOM_STRATEGIES.ANDROID_UIAUTOMATOR,
-  CUSTOM_STRATEGIES.ANDROID_PREDICATE,
-  CUSTOM_STRATEGIES.ANDROID_CLASS_CHAIN,
-  W3C_STRATEGIES.XPATH,
-];
+const UIAUTOMATOR2_STRATEGIES: LocatorStrategyMap = {
+  [ALL_STRATEGIES.ID]: {mappedAttrs: ['resource-id']},
+  [ALL_STRATEGIES.ACCESSIBILITY_ID]: {mappedAttrs: ['content-desc']},
+  [ALL_STRATEGIES.CLASS_NAME]: {mappedAttrs: ['class']},
+  [ALL_STRATEGIES.ANDROID_UIAUTOMATOR]: {
+    docs: 'https://appium.github.io/appium-uiautomator2-driver/latest/guides/uiautomator-locator-strategy/',
+  },
+  [ALL_STRATEGIES.ANDROID_PREDICATE]: {
+    docs: 'https://appium.github.io/appium-uiautomator2-driver/latest/guides/android-class-chain/#predicate-string-strategy',
+  },
+  [ALL_STRATEGIES.ANDROID_CLASS_CHAIN]: {
+    docs: 'https://appium.github.io/appium-uiautomator2-driver/latest/guides/android-class-chain/',
+  },
+  [ALL_STRATEGIES.XPATH]: {},
+};
 
 // https://appium.github.io/appium-espresso-driver/latest/reference/locator-strategies/
-const ESPRESSO_STRATEGIES: LocatorStrategy[] = [
-  CUSTOM_STRATEGIES.ID,
-  CUSTOM_STRATEGIES.ACCESSIBILITY_ID,
-  CUSTOM_STRATEGIES.CLASS_NAME,
-  CUSTOM_STRATEGIES.TEXT,
-  CUSTOM_STRATEGIES.ANDROID_VIEWTAG,
-  W3C_STRATEGIES.TAG_NAME,
-  CUSTOM_STRATEGIES.ANDROID_DATAMATCHER,
-  CUSTOM_STRATEGIES.ANDROID_VIEWMATCHER,
-  W3C_STRATEGIES.XPATH,
-];
+const ESPRESSO_STRATEGIES: LocatorStrategyMap = {
+  [ALL_STRATEGIES.ID]: {mappedAttrs: ['resource-id']},
+  [ALL_STRATEGIES.ACCESSIBILITY_ID]: {mappedAttrs: ['content-desc']},
+  [ALL_STRATEGIES.CLASS_NAME]: {mappedAttrs: ['class']},
+  [ALL_STRATEGIES.TEXT]: {mappedAttrs: ['text']},
+  [ALL_STRATEGIES.ANDROID_VIEWTAG]: {mappedAttrs: ['view-tag']},
+  [ALL_STRATEGIES.TAG_NAME]: {}, // alias for ANDROID_VIEWTAG
+  [ALL_STRATEGIES.ANDROID_DATAMATCHER]: {
+    docs: 'https://appium.github.io/appium-espresso-driver/latest/guides/datamatcher-selector/',
+  },
+  [ALL_STRATEGIES.ANDROID_VIEWMATCHER]: {},
+  [ALL_STRATEGIES.XPATH]: {},
+};
 
 // https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/
-const XCUITEST_STRATEGIES: LocatorStrategy[] = [
-  CUSTOM_STRATEGIES.ID,
-  CUSTOM_STRATEGIES.ACCESSIBILITY_ID,
-  CUSTOM_STRATEGIES.NAME,
-  CUSTOM_STRATEGIES.CLASS_NAME,
-  CUSTOM_STRATEGIES.IOS_PREDICATE,
-  CUSTOM_STRATEGIES.IOS_CLASS_CHAIN,
-  W3C_STRATEGIES.XPATH,
-];
+const XCUITEST_STRATEGIES: LocatorStrategyMap = {
+  [ALL_STRATEGIES.ID]: {}, // alias for ACCESSIBILITY_ID
+  [ALL_STRATEGIES.ACCESSIBILITY_ID]: {mappedAttrs: ['name']},
+  [ALL_STRATEGIES.NAME]: {}, // alias for ACCESSIBILITY_ID
+  [ALL_STRATEGIES.CLASS_NAME]: {mappedAttrs: ['type']},
+  [ALL_STRATEGIES.IOS_PREDICATE]: {
+    docs: 'https://appium.github.io/appium-xcuitest-driver/latest/reference/ios-predicate/',
+  },
+  [ALL_STRATEGIES.IOS_CLASS_CHAIN]: {
+    docs: 'https://appium.github.io/appium-xcuitest-driver/latest/reference/ios-class-chain/',
+  },
+  [ALL_STRATEGIES.XPATH]: {},
+};
 
 // https://appium.github.io/appium-mac2-driver/latest/reference/locator-strategies/
-const MAC2_STRATEGIES = XCUITEST_STRATEGIES;
+const MAC2_STRATEGIES: LocatorStrategyMap = {
+  [ALL_STRATEGIES.ID]: {}, // alias for ACCESSIBILITY_ID
+  [ALL_STRATEGIES.ACCESSIBILITY_ID]: {mappedAttrs: ['identifier']},
+  [ALL_STRATEGIES.NAME]: {}, // alias for ACCESSIBILITY_ID
+  [ALL_STRATEGIES.CLASS_NAME]: {}, // strategy uses type name, but elementType attribute uses its integer-encoded value
+  [ALL_STRATEGIES.IOS_PREDICATE]: {docs: 'https://appium.github.io/appium-mac2-driver/latest/guides/predicate/'},
+  [ALL_STRATEGIES.IOS_CLASS_CHAIN]: {docs: 'https://appium.github.io/appium-mac2-driver/latest/guides/class-chain/'},
+  [ALL_STRATEGIES.XPATH]: {},
+};
 
 // https://appium.github.io/appium-wincore-driver/latest/reference/locator-strategies/
-const WINCORE_STRATEGIES: LocatorStrategy[] = [
-  CUSTOM_STRATEGIES.ID,
-  CUSTOM_STRATEGIES.ACCESSIBILITY_ID,
-  CUSTOM_STRATEGIES.NAME,
-  CUSTOM_STRATEGIES.CLASS_NAME,
-  W3C_STRATEGIES.TAG_NAME,
-  W3C_STRATEGIES.CSS,
-  CUSTOM_STRATEGIES.WIN_UIAUTOMATION,
-  W3C_STRATEGIES.XPATH,
-];
+const WINCORE_STRATEGIES: LocatorStrategyMap = {
+  [ALL_STRATEGIES.ID]: {}, // RuntimeId is not stable between runs
+  [ALL_STRATEGIES.ACCESSIBILITY_ID]: {mappedAttrs: ['AutomationId']},
+  [ALL_STRATEGIES.NAME]: {mappedAttrs: ['Name']},
+  [ALL_STRATEGIES.CLASS_NAME]: {mappedAttrs: ['ClassName']},
+  [ALL_STRATEGIES.TAG_NAME]: {mappedAttrs: ['LocalizedControlType']},
+  [ALL_STRATEGIES.CSS]: {},
+  [ALL_STRATEGIES.WIN_UIAUTOMATION]: {
+    docs: 'https://appium.github.io/appium-wincore-driver/latest/reference/windows-uiautomation/',
+  },
+  [ALL_STRATEGIES.XPATH]: {},
+};
 
 // https://github.com/appium/appium-windows-driver/#element-location
-const WINDOWS_STRATEGIES: LocatorStrategy[] = [
-  CUSTOM_STRATEGIES.ID,
-  CUSTOM_STRATEGIES.ACCESSIBILITY_ID,
-  CUSTOM_STRATEGIES.NAME,
-  CUSTOM_STRATEGIES.CLASS_NAME,
-  W3C_STRATEGIES.TAG_NAME,
-  W3C_STRATEGIES.XPATH,
-];
+const WINDOWS_STRATEGIES: LocatorStrategyMap = {
+  [ALL_STRATEGIES.ID]: {}, // RuntimeId is not stable between runs
+  [ALL_STRATEGIES.ACCESSIBILITY_ID]: {mappedAttrs: ['AutomationId']},
+  [ALL_STRATEGIES.NAME]: {mappedAttrs: ['Name']},
+  [ALL_STRATEGIES.CLASS_NAME]: {mappedAttrs: ['ClassName']},
+  [ALL_STRATEGIES.TAG_NAME]: {mappedAttrs: ['LocalizedControlType']},
+  [ALL_STRATEGIES.XPATH]: {},
+};
 
 // This excludes drivers that only support web contexts
-export const DRIVER_STRATEGIES: Partial<Record<Driver, LocatorStrategy[]>> = {
+export const DRIVER_STRATEGIES: Partial<Record<Driver, LocatorStrategyMap>> = {
   [DRIVERS.ESPRESSO]: ESPRESSO_STRATEGIES,
   [DRIVERS.MAC2]: MAC2_STRATEGIES,
   [DRIVERS.UIAUTOMATOR2]: UIAUTOMATOR2_STRATEGIES,
@@ -147,3 +167,7 @@ export const DRIVER_STRATEGIES: Partial<Record<Driver, LocatorStrategy[]>> = {
   [DRIVERS.WINDOWS]: WINDOWS_STRATEGIES,
   [DRIVERS.XCUITEST]: XCUITEST_STRATEGIES,
 };
+
+/** Get the native locator strategies of a driver, or undefined if it has none (or is not a known driver) */
+export const getDriverStrategies = (automationName?: string): LocatorStrategyMap | undefined =>
+  isObjectValue(DRIVERS, automationName) ? DRIVER_STRATEGIES[automationName] : undefined;
