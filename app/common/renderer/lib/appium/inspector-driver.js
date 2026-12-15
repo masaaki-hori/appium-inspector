@@ -1,4 +1,4 @@
-import {DRIVERS} from '../../constants/common.js';
+import {DRIVERS, PLATFORMS} from '../../constants/common.js';
 import {ALL_STRATEGIES} from '../../constants/locator-strategies.js';
 import {SCREENSHOT_INTERACTION_MODE} from '../../constants/screenshot.js';
 import {
@@ -202,9 +202,12 @@ export default class InspectorDriver {
     // Give the source/screenshot time to change
     await new Promise((resolve) => setTimeout(resolve, REFRESH_DELAY_MILLIS));
 
+    const platformName = this.driver.capabilities?.platformName?.toLowerCase();
+    const automationName = this.driver.capabilities?.automationName?.toLowerCase();
+
     const earlySourcePromise = preferSourceFirst ? this.getSourceUpdate() : undefined;
     const screenshotPromise = skipScreenshot ? Promise.resolve({}) : this.getScreenshotUpdate();
-    const windowSizePromise = this.getWindowUpdate();
+    const windowSizePromise = this.getWindowUpdate(platformName, automationName);
     const sourcePromise = earlySourcePromise ?? this.getSourceUpdate();
     // Use allSettled (not all): each of these already converts most failures into an 'xError'
     // field internally, but still rethrows for UNKNOWN_ERROR (e.g. a broken/flaky screenshot
@@ -228,7 +231,9 @@ export default class InspectorDriver {
     // so it would otherwise error on every single Flutter action taken in that app mode - e.g.
     // right after 'selectAppMode' switches back to the FLUTTER context itself.
     const contextUpdate =
-      appMode === APP_MODE.WEB_HYBRID && !this.isFlutterSession() ? await this.getContextUpdate(windowSizeUpdate) : {};
+      appMode === APP_MODE.WEB_HYBRID && !this.isFlutterSession()
+        ? await this.getContextUpdate(windowSizeUpdate, automationName)
+        : {};
     return {
       ...contextUpdate,
       ...sourceUpdate,
@@ -307,15 +312,10 @@ export default class InspectorDriver {
     };
   }
 
-  async getWindowUpdate() {
-    const {
-      client: {
-        capabilities: {platformName, automationName},
-      },
-    } = this.driver;
+  async getWindowUpdate(platformName, automationName) {
     try {
       const driverWindowSize = await this.driver.getWindowRect();
-      if ((platformName ?? '').toLowerCase() !== 'android' || (automationName ?? '').toLowerCase() !== 'uiautomator2') {
+      if (platformName !== PLATFORMS.ANDROID || automationName !== DRIVERS.UIAUTOMATOR2) {
         return {windowSize: driverWindowSize};
       }
       // UiAutomator2 requires adjustments depending on the result of `mobile: deviceInfo`.
@@ -353,40 +353,36 @@ export default class InspectorDriver {
   // If retrieval of either one fails, return the error(s)
   // Additionally, if webview is used, adjust the found element positions to fit screenshot
   // Only called while in hybrid mode
-  async getContextUpdate({windowSize}) {
-    let contexts, contextsError, currentContext, currentContextError;
+  async getContextUpdate({windowSize}, automationName) {
+    let contexts, contextsError, currentContext;
 
-    if (!(await this.hasContextsCommand())) {
-      return {currentContext: null, contexts: []};
-    }
-
-    // First get the current context (or the error, if one appears)
+    // First get the current context. If this fails,
+    // assume that the driver doesn't support contexts at all and return early
     try {
       currentContext = await this.driver.getAppiumContext();
     } catch (e) {
-      currentContextError = e;
+      return {currentContextError: e};
     }
 
-    // The retrieval of all contexts and webview position adjustments require some native context use
+    // The retrieval of all contexts and webview position adjustments requires native context
+    // (retrieval may also work in webview mode, but is expected to always work in native mode)
     if (currentContext !== NATIVE_APP) {
       await this.driver.switchAppiumContext(NATIVE_APP);
     }
 
-    // Get all available contexts (or the error, if one appears)
+    // Retrieve all contexts using driver-specific approaches where possible
     try {
-      contexts = await this.driver.executeScript('mobile:getContexts', []);
-      contexts = this.driver.isAndroid ? this.parseAndroidContexts(contexts) : contexts;
+      contexts = await this.getDriverSpecificContexts(automationName);
     } catch (e) {
       contextsError = e;
     }
 
-    // For webview context, the viewport needs to be recalculated
-    // to account for any top and left offsets
+    // Webview contexts need viewport recalculation to account for any top and left offsets
     if (currentContext !== NATIVE_APP) {
-      await this.recalculateWebviewViewports(windowSize, currentContext);
+      await this.recalculateWebviewViewports(windowSize, currentContext, automationName);
     }
 
-    return {contexts, contextsError, currentContext, currentContextError};
+    return {contexts, contextsError, currentContext};
   }
 
   async getSourceUpdate() {
@@ -421,19 +417,30 @@ export default class InspectorDriver {
   }
 
   /**
-   * If the app under test can return contexts command.
+   * Retrieve contexts using driver-specific methods, if possible
    *
-   * @returns {boolean} True if the app under test supports contexts command.
+   * @returns {Promise<Array<Object>>} List of context objects
    *
    */
-  async hasContextsCommand() {
-    try {
-      await this.driver.getAppiumContexts();
-      return true;
-    } catch {}
+  async getDriverSpecificContexts(automationName) {
+    // Mac2 supports contexts and 'macos:getContexts' since 4.6.0 (Appium 3)
+    // The NATIVE_APP context is always included
+    if (automationName === DRIVERS.MAC2) {
+      return await this.driver.executeScript('macos:getContexts', []);
+    }
 
-    // If the app under test returns non JSON format response
-    return false;
+    // `mobile:getContexts` is supported by UiA2, Espresso, XCUITest and WinCore,
+    // but possibly other third-party drivers as well, and since this used to be the default behavior,
+    // ensure it is unconditionally attempted first
+    try {
+      const mobileContexts = await this.driver.executeScript('mobile:getContexts', []);
+      return this.driver.isAndroid ? this.parseAndroidContexts(mobileContexts) : mobileContexts;
+    } catch {
+      // `mobile:getContexts` doesn't work - try the standard endpoint instead
+      const standardContexts = await this.driver.getAppiumContexts();
+      // Standard contexts are an array of strings instead of objects with `id`, like for above methods
+      return standardContexts.map((contextId) => ({id: contextId}));
+    }
   }
 
   /**
@@ -548,9 +555,8 @@ export default class InspectorDriver {
    * Calculates and applies offsets for the current webview.
    * Not applicable in non-webview contexts.
    */
-  async recalculateWebviewViewports(windowSize, currentContext) {
+  async recalculateWebviewViewports(windowSize, currentContext, automationName) {
     let webviewTopOffset, webviewLeftOffset;
-    const automationName = this.driver.capabilities?.automationName?.toLowerCase();
 
     if ([DRIVERS.UIAUTOMATOR2, DRIVERS.ESPRESSO].includes(automationName)) {
       // on Android, find the root webview element and use its X and Y startpoints

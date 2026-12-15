@@ -1,5 +1,7 @@
 import refractorDart from 'refractor/dart';
 
+import type {LocatorStrategy} from '../../constants/locator-strategies.js';
+import type {FlutterFinder} from '../../types/client-framework.js';
 import CommonClientFramework from './common.js';
 
 /**
@@ -24,21 +26,34 @@ import CommonClientFramework from './common.js';
  * the expected text itself, rather than the tapped widget's auto-resolved locator - see
  * 'actions/SessionInspector.js#checkTextAtCoordinates' for why.
  */
-export default class DartFlutterFramework extends CommonClientFramework {
+export default abstract class DartFlutterFramework extends CommonClientFramework {
   static refractorLang = 'dart';
   static refractorLib = refractorDart;
 
-  addComment(comment) {
+  addComment(comment: string): string {
     return `// ${comment}`;
+  }
+
+  // No Appium/WebDriver session in integration_test/patrol, so there is nothing to find an element
+  // in or to execute a script through: say so in the generated code.
+  codeFor_findAndAssign(strategy: LocatorStrategy, locator: string): string {
+    return this.handleUnsupportedLocatorStrategy(strategy, locator);
+  }
+
+  codeFor_executeScriptNoArgs(scriptCmd: string): string {
+    return this.addComment(`Code generation for script ${this.quote(scriptCmd)} is not currently supported`);
+  }
+
+  codeFor_executeScriptWithArgs(scriptCmd: string): string {
+    return this.codeFor_executeScriptNoArgs(scriptCmd);
   }
 
   /**
    * Translates a resolved Flutter locator into the matching 'find.byXxx(...)' expression.
    *
-   * @param {{foundBy: string, value: string}} flutterFinder
-   * @returns {string|null} a Dart 'Finder' expression, or null if 'foundBy' is unrecognized
+   * @returns a Dart 'Finder' expression, or null if 'foundBy' is unrecognized
    */
-  getFlutterFinderExpression({foundBy, value}) {
+  getFlutterFinderExpression({foundBy, value}: FlutterFinder): string | null {
     switch (foundBy) {
       case 'byTooltip':
         return `find.byTooltip(${JSON.stringify(value)})`;
@@ -81,12 +96,17 @@ export default class DartFlutterFramework extends CommonClientFramework {
    * 'checkExistence' action - identical for integration_test and patrol, since both use
    * flutter_test's own 'expect'/'find' matchers for this rather than a framework-specific API.
    */
-  codeFor_checkExistence(varNameIgnore, varIndexIgnore, pointerActionsIgnore, flutterFinder) {
+  codeFor_checkExistence(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    pointerActionsIgnore: unknown,
+    flutterFinder?: FlutterFinder,
+  ): string {
     const finderExpr = flutterFinder && this.getFlutterFinderExpression(flutterFinder);
     if (!finderExpr) {
       return this.addComment('Could not resolve a widget to verify the existence of at this position');
     }
-    const matcher = flutterFinder.shouldExist ? 'findsOneWidget' : 'findsNothing';
+    const matcher = flutterFinder?.shouldExist ? 'findsOneWidget' : 'findsNothing';
     return `expect(${finderExpr}, ${matcher});`;
   }
 
@@ -97,12 +117,17 @@ export default class DartFlutterFramework extends CommonClientFramework {
    * kept separate since the two actions are conceptually distinct from the recorder's/user's
    * point of view, even though they render identically.
    */
-  codeFor_checkText(varNameIgnore, varIndexIgnore, pointerActions, flutterFinder) {
+  codeFor_checkText(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    pointerActions: unknown,
+    flutterFinder?: FlutterFinder,
+  ): string {
     return this.codeFor_checkExistence(varNameIgnore, varIndexIgnore, pointerActions, flutterFinder);
   }
 
   /**
-   * integration_test/patrol run in-process on the device itself (see the 'js-wdio.js' override
+   * integration_test/patrol run in-process on the device itself (see the 'js-wdio.ts' override
    * of this same action for why that rules out actually running a shell command from here), so
    * the next best thing - and consistent with this project's own QA test specs, which already
    * 'print()' a "### QA MANUAL" instruction for backend/admin steps that can't be automated - is
@@ -112,19 +137,19 @@ export default class DartFlutterFramework extends CommonClientFramework {
    * (in actions/SessionInspector.js) doesn't prepend the usual variableName/variableIndex pair to
    * its recorded params - 'command' is the only (first) argument.
    */
-  codeFor_shellCommand(command) {
+  codeFor_shellCommand(command: string): string {
     return `print(${JSON.stringify(`### QA MANUAL: run the following in a terminal: ${command}`)});`;
   }
 
   /**
    * A comment for a recorded 'enterText' action marked (via the Enter Text modal's checkbox) as
    * needing a fresh value on every run - e.g. a patient card number the app-under-test rejects as
-   * a duplicate. Unlike 'js-wdio.js' (a normal host-side Node process, which can prompt on
+   * a duplicate. Unlike 'js-wdio.ts' (a normal host-side Node process, which can prompt on
    * stdin - see its 'codeFor_enterText'), integration_test/patrol run in-process on the device, so
    * there's no interactive terminal to prompt through; this just flags the recorded value for
    * manual replacement instead.
    */
-  promptedComment(recordedText) {
+  promptedComment(recordedText: string): string {
     return this.addComment(`QA MANUAL: replace ${JSON.stringify(recordedText)} below with a fresh value for this run`);
   }
 }

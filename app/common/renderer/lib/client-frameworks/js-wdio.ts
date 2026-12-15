@@ -1,10 +1,12 @@
 import refractorJs from 'refractor/javascript';
 
 import {ALL_STRATEGIES} from '../../constants/locator-strategies.js';
+import type {LocatorStrategy} from '../../constants/locator-strategies.js';
+import type {FlutterFinder, PointerActions} from '../../types/client-framework.js';
 import CommonClientFramework from './common.js';
 
 // wdio allows to specify strategy as a locator prefix
-const STRATEGIES = [
+const STRATEGIES: LocatorStrategy[] = [
   // W3C
   ALL_STRATEGIES.CSS,
   ALL_STRATEGIES.LINK_TEXT,
@@ -33,7 +35,7 @@ export default class JsWdIoFramework extends CommonClientFramework {
   static refractorLang = 'js';
   static refractorLib = refractorJs;
 
-  wrapWithBoilerplate(code) {
+  wrapWithBoilerplate(code: string): string {
     return `// This sample code supports WebdriverIO client >=9.7.0
 // (npm i --save webdriverio)
 // Then paste this into a .js or .ts file and run with Node
@@ -227,11 +229,11 @@ ${this.indent(code, 2)}
 main().catch((e) => log(e.stack || e.message || e));`;
   }
 
-  addComment(comment) {
+  addComment(comment: string): string {
     return `// ${comment}`;
   }
 
-  codeFor_findAndAssign(strategy, locator, localVar, isArray) {
+  codeFor_findAndAssign(strategy: LocatorStrategy, locator: string, localVar: string, isArray?: boolean): string {
     if (!STRATEGIES.includes(strategy)) {
       return this.handleUnsupportedLocatorStrategy(strategy, locator);
     }
@@ -242,15 +244,15 @@ main().catch((e) => log(e.stack || e.message || e));`;
     }
   }
 
-  codeFor_elementClick(varName, varIndex) {
+  codeFor_elementClick(varName: string, varIndex: number | undefined): string {
     return `await ${this.getVarName(varName, varIndex)}.click();`;
   }
 
-  codeFor_elementClear(varName, varIndex) {
+  codeFor_elementClear(varName: string, varIndex: number | undefined): string {
     return `await ${this.getVarName(varName, varIndex)}.clearValue();`;
   }
 
-  codeFor_elementSendKeys(varName, varIndex, text) {
+  codeFor_elementSendKeys(varName: string, varIndex: number | undefined, text: string): string {
     return `await ${this.getVarName(varName, varIndex)}.addValue(${JSON.stringify(text)});`;
   }
 
@@ -264,12 +266,15 @@ main().catch((e) => log(e.stack || e.message || e));`;
    * shifts between recording and replay - the reliability Dart's 'find.byXxx(...)' gets from
    * being in-process, without needing to be.
    *
-   * @param {string} type 'tap' or 'enterText'
-   * @param {{foundBy: string, value: string}} flutterFinder
-   * @param {object} [extraFields] additional fields to merge into the action (e.g. 'text' for
+   * @param type 'tap' or 'enterText'
+   * @param extraFields additional fields to merge into the action (e.g. 'text' for
    *   'enterText')
    */
-  codeFor_flutterPerformAction(type, flutterFinder, extraFields = {}) {
+  codeFor_flutterPerformAction(
+    type: string,
+    flutterFinder: FlutterFinder,
+    extraFields: Record<string, unknown> = {},
+  ): string {
     const action = {type, foundBy: flutterFinder.foundBy, value: flutterFinder.value, ...extraFields};
     const errorMessage = `Could not resolve the widget to ${type} (foundBy=${flutterFinder.foundBy}, value=${flutterFinder.value})`;
     return `await retryFlutterAction(driver, ${JSON.stringify(action)}, (foundBy) => Boolean(foundBy), ${JSON.stringify(errorMessage)});`;
@@ -283,12 +288,12 @@ main().catch((e) => log(e.stack || e.message || e));`;
    * recorded on a phone can land anywhere (or off-screen) on a tablet. Falls back to the literal
    * recorded pixels, with a comment, if no window size was known when this code was generated.
    *
-   * @param {Array<[number, number]>} points x/y pairs to scale, in recorded-pixel space
-   * @returns {{rectDecl: string, points: Array<[string, string]>}} 'rectDecl' is a statement
+   * @param points x/y pairs to scale, in recorded-pixel space
+   * @returns 'rectDecl' is a statement
    *   declaring the local variable the expressions in 'points' reference (empty string when
    *   falling back to literal pixels, since nothing needs declaring in that case)
    */
-  codeForScaledCoordinates(points) {
+  codeForScaledCoordinates(points: Array<[number, number]>): {rectDecl: string; points: Array<[string, string]>} {
     if (!this.windowSize?.width || !this.windowSize?.height) {
       return {
         rectDecl: `${this.addComment(
@@ -308,7 +313,12 @@ main().catch((e) => log(e.stack || e.message || e));`;
     };
   }
 
-  codeFor_tap(varNameIgnore, varIndexIgnore, pointerActions, flutterFinder) {
+  codeFor_tap(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    pointerActions: PointerActions,
+    flutterFinder?: FlutterFinder,
+  ): string {
     if (flutterFinder) {
       return this.codeFor_flutterPerformAction('tap', flutterFinder);
     }
@@ -338,7 +348,12 @@ await driver.action('pointer')
    * fallback, since a raw coordinate is exactly what risks resolving to the overlay sitting on
    * top instead of the intended widget, defeating the point.
    */
-  codeFor_tapDirect(varNameIgnore, varIndexIgnore, pointerActionsIgnore, flutterFinder) {
+  codeFor_tapDirect(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    pointerActionsIgnore: unknown,
+    flutterFinder?: FlutterFinder,
+  ): string {
     if (!flutterFinder) {
       return this.addComment(
         'Could not resolve a widget to tap directly at this position - tapDirect requires a resolved locator, since a raw coordinate is exactly what risks landing on an overlay instead of the intended widget',
@@ -355,7 +370,12 @@ await driver.action('pointer')
    * Dart's generated code needs) - appium_handler.dart's 'enter_text' handling already sends the
    * keyboard's 'done' action unconditionally.
    */
-  codeFor_enterText(varNameIgnore, varIndexIgnore, pointerActions, flutterFinder) {
+  codeFor_enterText(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    pointerActions: PointerActions,
+    flutterFinder?: FlutterFinder,
+  ): string {
     if (!flutterFinder) {
       return this.addComment('Could not resolve a widget to enter text into at this position');
     }
@@ -387,7 +407,12 @@ await retryFlutterAction(driver, {...${JSON.stringify(action)}, text: ${textVar}
    * inline, since a check run immediately after a driving action can race the app's own async
    * re-render - the element genuinely isn't there yet, but will be moments later.
    */
-  codeFor_checkExistence(varNameIgnore, varIndexIgnore, pointerActionsIgnore, flutterFinder) {
+  codeFor_checkExistence(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    pointerActionsIgnore: unknown,
+    flutterFinder?: FlutterFinder,
+  ): string {
     if (!flutterFinder) {
       return this.addComment('Could not resolve a widget to verify the existence of at this position');
     }
@@ -403,7 +428,12 @@ await retryFlutterAction(driver, {...${JSON.stringify(action)}, text: ${textVar}
    * expected text itself (see 'checkTextAtCoordinates'), so this is just 'codeFor_checkExistence'
    * under another name - same as the Dart frameworks.
    */
-  codeFor_checkText(varNameIgnore, varIndexIgnore, pointerActions, flutterFinder) {
+  codeFor_checkText(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    pointerActions: PointerActions,
+    flutterFinder?: FlutterFinder,
+  ): string {
     return this.codeFor_checkExistence(varNameIgnore, varIndexIgnore, pointerActions, flutterFinder);
   }
 
@@ -412,17 +442,17 @@ await retryFlutterAction(driver, {...${JSON.stringify(action)}, text: ${textVar}
    * Appium/device counterpart at all - it's purely a marker for code generation, letting a
    * generated script shell out (e.g. to a backend admin CLI) at the exact point it was recorded,
    * since this script runs as a normal Node.js process on the host rather than in-app like Dart's
-   * integration_test/patrol (which can't do this at all - see 'dart-common.js's override).
+   * integration_test/patrol (which can't do this at all - see 'dart-common.ts's override).
    *
    * Unlike every other 'codeFor_*' here, this isn't tied to any element, so 'recordShellCommand'
    * (in actions/SessionInspector.js) doesn't prepend the usual variableName/variableIndex pair to
    * its recorded params - 'command' is the only (first) argument.
    */
-  codeFor_shellCommand(command) {
+  codeFor_shellCommand(command: string): string {
     return `execSync(${JSON.stringify(command)}, {stdio: 'inherit'});`;
   }
 
-  codeFor_swipe(varNameIgnore, varIndexIgnore, pointerActions) {
+  codeFor_swipe(varNameIgnore: unknown, varIndexIgnore: unknown, pointerActions: PointerActions): string {
     const {x1, y1, x2, y2} = this.getSwipeCoordinatesFromPointerActions(pointerActions);
     const {rectDecl, points} = this.codeForScaledCoordinates([
       [x1, y1],
@@ -440,191 +470,215 @@ await retryFlutterAction(driver, {...${JSON.stringify(action)}, text: ${textVar}
 
   // Top-Level Commands
 
-  codeFor_executeScriptNoArgs(scriptCmd) {
+  codeFor_executeScriptNoArgs(scriptCmd: string): string {
     return `await driver.executeScript(${JSON.stringify(scriptCmd)});`;
   }
 
-  codeFor_executeScriptWithArgs(scriptCmd, jsonArg) {
+  codeFor_executeScriptWithArgs(scriptCmd: string, jsonArg: unknown[]): string {
     return `await driver.executeScript(${JSON.stringify(scriptCmd)}, ${JSON.stringify(jsonArg)});`;
   }
 
-  codeFor_updateSettings(varNameIgnore, varIndexIgnore, settingsJson) {
+  codeFor_updateSettings(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    settingsJson: Record<string, unknown>,
+  ): string {
     return `await driver.updateSettings(${JSON.stringify(settingsJson)});`;
   }
 
-  codeFor_getSettings() {
+  codeFor_getSettings(): string {
     return `let settings = await driver.getSettings();`;
   }
 
   // Session
 
-  codeFor_status() {
+  codeFor_status(): string {
     return `let status = await driver.status();`;
   }
 
-  codeFor_getSession() {
+  codeFor_getSession(): string {
     return `let sessionDetails = await driver.getSession();`;
   }
 
-  codeFor_getAppiumCommands() {
+  codeFor_getAppiumCommands(): string {
     return `let appiumCommands = await driver.getAppiumCommands();`;
   }
 
-  codeFor_getAppiumExtensions() {
+  codeFor_getAppiumExtensions(): string {
     return `let appiumExtensions = await driver.getAppiumExtensions();`;
   }
 
-  codeFor_getAppiumSessionCapabilities() {
+  codeFor_getAppiumSessionCapabilities(): string {
     return `let sessionCaps = await driver.getAppiumSessionCapabilities();`;
   }
 
-  codeFor_getTimeouts() {
+  codeFor_getTimeouts(): string {
     return `let timeouts = await driver.getTimeouts();`;
   }
 
-  codeFor_setTimeouts(/*varNameIgnore, varIndexIgnore, timeoutsJson*/) {
+  codeFor_setTimeouts(/*varNameIgnore, varIndexIgnore, timeoutsJson*/): string {
     return '/* TODO implement setTimeouts */';
   }
 
-  codeFor_getLogTypes() {
+  codeFor_getLogTypes(): string {
     return `let logTypes = await driver.getLogTypes();`;
   }
 
-  codeFor_getLogs(varNameIgnore, varIndexIgnore, logType) {
+  codeFor_getLogs(varNameIgnore: unknown, varIndexIgnore: unknown, logType: string): string {
     return `let logs = await driver.getLogs(${this.quote(logType)});`;
   }
 
   // Context
 
-  codeFor_getAppiumContext() {
+  codeFor_getAppiumContext(): string {
     return `let context = await driver.getAppiumContext();`;
   }
 
-  codeFor_getAppiumContexts() {
+  codeFor_getAppiumContexts(): string {
     return `let contexts = await driver.getAppiumContexts();`;
   }
 
-  codeFor_switchAppiumContext(varNameIgnore, varIndexIgnore, name) {
+  codeFor_switchAppiumContext(varNameIgnore: unknown, varIndexIgnore: unknown, name: string): string {
     return `await driver.switchAppiumContext(${this.quote(name)});`;
   }
 
   // Device Interaction
 
-  codeFor_getWindowRect() {
+  codeFor_getWindowRect(): string {
     return `let windowRect = await driver.getWindowRect();`;
   }
 
-  codeFor_takeScreenshot() {
+  codeFor_takeScreenshot(): string {
     return `let screenshot = await driver.takeScreenshot();`;
   }
 
-  codeFor_isKeyboardShown() {
+  codeFor_isKeyboardShown(): string {
     return `let isKeyboardShown = await driver.isKeyboardShown();`;
   }
 
-  codeFor_getOrientation() {
+  codeFor_getOrientation(): string {
     return `let orientation = await driver.getOrientation();`;
   }
 
-  codeFor_setOrientation(varNameIgnore, varIndexIgnore, orientation) {
+  codeFor_setOrientation(varNameIgnore: unknown, varIndexIgnore: unknown, orientation: string): string {
     return `await driver.setOrientation(${this.quote(orientation)});`;
   }
 
-  codeFor_getGeoLocation() {
+  codeFor_getGeoLocation(): string {
     return `let location = await driver.getGeoLocation();`;
   }
 
-  codeFor_setGeoLocation(varNameIgnore, varIndexIgnore, latitude, longitude, altitude) {
+  codeFor_setGeoLocation(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    latitude: number,
+    longitude: number,
+    altitude: number,
+  ): string {
     return `await driver.setGeoLocation({latitude: ${latitude}, longitude: ${longitude}, altitude: ${altitude}});`;
   }
 
-  codeFor_rotateDevice(varNameIgnore, varIndexIgnore, x, y, radius, rotation, touchCount, duration) {
+  codeFor_rotateDevice(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    x: number,
+    y: number,
+    radius: number,
+    rotation: number,
+    touchCount: number,
+    duration: number,
+  ): string {
     return `await driver.rotateDevice(${x}, ${y}, ${radius}, ${rotation}, ${touchCount}, ${duration});`;
   }
 
   // App Management
 
-  codeFor_installApp(varNameIgnore, varIndexIgnore, app) {
+  codeFor_installApp(varNameIgnore: unknown, varIndexIgnore: unknown, app: string): string {
     return `await driver.installApp(${this.quote(app)});`;
   }
 
-  codeFor_isAppInstalled(varNameIgnore, varIndexIgnore, app) {
+  codeFor_isAppInstalled(varNameIgnore: unknown, varIndexIgnore: unknown, app: string): string {
     return `let isAppInstalled = await driver.isAppInstalled(${this.quote(app)});`;
   }
 
-  codeFor_activateApp(varNameIgnore, varIndexIgnore, app) {
+  codeFor_activateApp(varNameIgnore: unknown, varIndexIgnore: unknown, app: string): string {
     return `await driver.activateApp(${this.quote(app)});`;
   }
 
-  codeFor_terminateApp(varNameIgnore, varIndexIgnore, app) {
+  codeFor_terminateApp(varNameIgnore: unknown, varIndexIgnore: unknown, app: string): string {
     return `await driver.terminateApp(${this.quote(app)});`;
   }
 
-  codeFor_removeApp(varNameIgnore, varIndexIgnore, app) {
+  codeFor_removeApp(varNameIgnore: unknown, varIndexIgnore: unknown, app: string): string {
     return `await driver.removeApp(${this.quote(app)})`;
   }
 
-  codeFor_queryAppState(varNameIgnore, varIndexIgnore, app) {
+  codeFor_queryAppState(varNameIgnore: unknown, varIndexIgnore: unknown, app: string): string {
     return `let appState = await driver.queryAppState(${this.quote(app)});`;
   }
 
   // File Transfer
 
-  codeFor_pushFile(varNameIgnore, varIndexIgnore, pathToInstallTo, fileContentString) {
+  codeFor_pushFile(
+    varNameIgnore: unknown,
+    varIndexIgnore: unknown,
+    pathToInstallTo: string,
+    fileContentString: string,
+  ): string {
     return `await driver.pushFile(${this.quote(pathToInstallTo)}, ${this.quote(fileContentString)});`;
   }
 
-  codeFor_pullFile(varNameIgnore, varIndexIgnore, pathToPullFrom) {
+  codeFor_pullFile(varNameIgnore: unknown, varIndexIgnore: unknown, pathToPullFrom: string): string {
     return `let fileBase64 = await driver.pullFile(${this.quote(pathToPullFrom)});`;
   }
 
-  codeFor_pullFolder(varNameIgnore, varIndexIgnore, folderToPullFrom) {
+  codeFor_pullFolder(varNameIgnore: unknown, varIndexIgnore: unknown, folderToPullFrom: string): string {
     return `let folderBase64 = await driver.pullFolder(${this.quote(folderToPullFrom)});`;
   }
 
   // Web
 
-  codeFor_navigateTo(varNameIgnore, varIndexIgnore, url) {
+  codeFor_navigateTo(varNameIgnore: unknown, varIndexIgnore: unknown, url: string): string {
     return `await driver.navigateTo(${this.quote(url)});`;
   }
 
-  codeFor_getUrl() {
+  codeFor_getUrl(): string {
     return `let currentUrl = await driver.getUrl();`;
   }
 
-  codeFor_back() {
+  codeFor_back(): string {
     return `await driver.back();`;
   }
 
-  codeFor_forward() {
+  codeFor_forward(): string {
     return `await driver.forward();`;
   }
 
-  codeFor_refresh() {
+  codeFor_refresh(): string {
     return `await driver.refresh();`;
   }
 
-  codeFor_getTitle() {
+  codeFor_getTitle(): string {
     return `let title = await driver.getTitle();`;
   }
 
-  codeFor_getWindowHandle() {
+  codeFor_getWindowHandle(): string {
     return `let windowHandle = await driver.getWindowHandle();`;
   }
 
-  codeFor_closeWindow() {
+  codeFor_closeWindow(): string {
     return `await driver.closeWindow();`;
   }
 
-  codeFor_switchToWindow(varNameIgnore, varIndexIgnore, handle) {
+  codeFor_switchToWindow(varNameIgnore: unknown, varIndexIgnore: unknown, handle: string): string {
     return `await driver.switchToWindow(${this.quote(handle)});`;
   }
 
-  codeFor_getWindowHandles() {
+  codeFor_getWindowHandles(): string {
     return `let windowHandles = await driver.getWindowHandles();`;
   }
 
-  codeFor_createWindow(varNameIgnore, varIndexIgnore, type) {
+  codeFor_createWindow(varNameIgnore: unknown, varIndexIgnore: unknown, type: string): string {
     return `let newWindow = await driver.createWindow(${this.quote(type)});`;
   }
 }

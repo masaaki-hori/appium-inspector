@@ -1,3 +1,4 @@
+import type {Document} from '@xmldom/xmldom';
 import {describe, expect, it} from 'vitest';
 
 import {DRIVERS} from '../../../../app/common/renderer/constants/common.js';
@@ -7,19 +8,30 @@ import {xmlToDOM} from '../../../../app/common/renderer/utils/source-parsing.js'
 const driverEntries = [
   {
     name: 'XCUITest',
-    wrap: (xml) => `<XCUIElementTypeApplication>${xml}</XCUIElementTypeApplication>`,
-    getCc: (doc, nodeName) => getOptimalClassChain(doc, doc.getElementsByTagName(nodeName)[0], DRIVERS.XCUITEST),
+    wrap: (xml: string) => `<XCUIElementTypeApplication>${xml}</XCUIElementTypeApplication>`,
+    getCc: (doc: Document, nodeName: string) =>
+      getOptimalClassChain(doc, doc.getElementsByTagName(nodeName)[0], DRIVERS.XCUITEST),
     labelOrText: 'label',
     nameOrId: 'name',
     valueOrDesc: 'value',
   },
   {
     name: 'UIAutomator2',
-    wrap: (xml) => `<hierarchy class="hierarchy">${xml}</hierarchy>`,
-    getCc: (doc, nodeName) => getOptimalClassChain(doc, doc.getElementsByTagName(nodeName)[0], DRIVERS.UIAUTOMATOR2),
+    wrap: (xml: string) => `<hierarchy class="hierarchy">${xml}</hierarchy>`,
+    getCc: (doc: Document, nodeName: string) =>
+      getOptimalClassChain(doc, doc.getElementsByTagName(nodeName)[0], DRIVERS.UIAUTOMATOR2),
     labelOrText: 'text',
     nameOrId: 'resource-id',
     valueOrDesc: 'content-desc',
+  },
+  {
+    name: 'Mac2',
+    wrap: (xml: string) => `<XCUIElementTypeApplication>${xml}</XCUIElementTypeApplication>`,
+    getCc: (doc: Document, nodeName: string) =>
+      getOptimalClassChain(doc, doc.getElementsByTagName(nodeName)[0], DRIVERS.MAC2),
+    labelOrText: 'label',
+    nameOrId: 'identifier',
+    valueOrDesc: 'value',
   },
 ];
 
@@ -99,6 +111,38 @@ describe('utils/locator-generation/class-chain.ts', function () {
             </node>`),
           );
           expect(d.getCc(doc, 'child')).toBe(`**/child[\`${d.nameOrId} == "Folder\\\\\\\\"\`]`);
+        });
+
+        it(`should handle elements whose attributes contain double quotes (${d.name})`, function () {
+          const doc = xmlToDOM(
+            d.wrap(`<node>
+              <child class='child' ${d.nameOrId}='Say "hi"'></child>
+              <child class='child' ${d.nameOrId}='Say hi'></child>
+            </node>`),
+          );
+          expect(d.getCc(doc, 'child')).toBe(`**/child[\`${d.nameOrId} == "Say \\"hi\\""\`]`);
+        });
+
+        it(`should handle combinations of attributes that contain quotes (${d.name})`, function () {
+          const doc = xmlToDOM(
+            d.wrap(`<node>
+              <child class='child' ${d.nameOrId}='Say "hi"' ${d.labelOrText}="it's"></child>
+              <child class='child' ${d.nameOrId}='Say "hi"' ${d.labelOrText}='other'></child>
+              <child class='child' ${d.nameOrId}='other' ${d.labelOrText}="it's"></child>
+            </node>`),
+          );
+          expect(d.getCc(doc, 'child')).toBe(
+            `**/child[\`${d.nameOrId} == "Say \\"hi\\"" AND ${d.labelOrText} == "it's"\`]`,
+          );
+        });
+
+        it(`should escape each backslash in the attribute value (${d.name})`, function () {
+          const doc = xmlToDOM(
+            d.wrap(`<node>
+              <child class='child' ${d.nameOrId}='C:\\bin\\"x"'></child>
+            </node>`),
+          );
+          expect(d.getCc(doc, 'child')).toBe(`**/child[\`${d.nameOrId} == "C:\\\\bin\\\\\\"x\\""\`]`);
         });
       });
 
