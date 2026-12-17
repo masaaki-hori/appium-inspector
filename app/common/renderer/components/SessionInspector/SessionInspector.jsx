@@ -1,9 +1,9 @@
 import {bindActionCreators} from '@reduxjs/toolkit';
 import {Splitter} from 'antd';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {useNavigate} from 'react-router';
-import {useTranslation} from 'react-i18next';
 
 import * as SessionInspectorActions from '../../actions/SessionInspector.js';
 import {WINDOW_DIMENSIONS} from '../../constants/common.js';
