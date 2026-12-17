@@ -36,7 +36,7 @@ npm run lint               # oxlint (npm run lint:fix to auto-fix)
 npm run format             # oxfmt -w
 ```
 
-When developing against a real Appium server in dev mode, start the server with `--allow-cors` — the dev server runs on a different origin and sessions will otherwise fail CORS.
+When developing against a real Appium server in dev mode, start the server with `--allow-insecure=\*:cors` (`--allow-cors` before Appium 4) — the dev server runs on a different origin and sessions will otherwise fail CORS. **Appium 4 needs it for the plugin as well**: it rejects every state-changing request with an `Origin` header, even from its own `/inspector` page ("Browser-origin requests are not allowed").
 
 When testing through the Appium server plugin (`appium server --use-plugins inspector`, installed from `plugins/` via a local symlink), `npm run build:plugin` is enough — the server serves `plugins/dist-browser` directly, no restart needed — **but the browser keeps running the previously loaded bundle until a hard reload (`Cmd+Shift+R`)**. Before judging whether a fix works, confirm in DevTools that `[...document.scripts].map((s) => s.src)` lists the same `assets/index-*.js` as `plugins/dist-browser/index.html` (2026-10-05: a coordinate-offset bug that had already been fixed kept reproducing only because the old bundle was still loaded).
 
